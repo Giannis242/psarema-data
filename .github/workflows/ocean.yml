@@ -1,7 +1,7 @@
 # psarema-data: the daily ocean files (build.mjs: ocean, surface, currents, fronts; three times a day) and the forecast all phones share (sea.mjs: sea.bin; every
 # 3 hours), published on GitHub Pages (branch gh-pages, one commit, force-pushed so the repo never grows). The push also counts as activity, so GitHub does not pause the
 # schedule after 60 quiet days. Each run starts from what is online: a part that fails, or is not due, leaves its last good files there. A failed part turns the run red
-# after the rest is published. Files needed beside this one: build.mjs, sea.mjs, arco.mjs, pack-sea.mjs, package.json, package-lock.json.
+# after the rest is published. Files needed beside this one: build.mjs, sea.mjs, storm.mjs, arco.mjs, pack-sea.mjs, package.json, package-lock.json.
 name: ocean
 on:
   schedule:
@@ -31,6 +31,12 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund || echo "no .om reader: only Open-Meteo's service and Copernicus are left"
           mkdir -p site && node sea.mjs site
+      - name: thunder
+        id: storm
+        if: "!cancelled()"
+        continue-on-error: true
+        timeout-minutes: 6
+        run: mkdir -p site && node storm.mjs site
       - name: ocean files
         id: ocean
         if: env.FULL == 'true' && !cancelled()
@@ -40,9 +46,9 @@ jobs:
           node build.mjs new
           mkdir -p site && cd site && rm -f ocean.json surface.json currents.json fronts.json && cp ../new/*.json .   # a file this build could not make goes, as before: the app then reads the source itself
       - name: publish
-        if: steps.sea.outcome == 'success' || steps.ocean.outcome == 'success'
+        if: steps.sea.outcome == 'success' || steps.storm.outcome == 'success' || steps.ocean.outcome == 'success'
         run: |
-          rm -rf site/area3d site/sdb site/sea.bin.part && cp -r area3d sdb site/   # the 3D area packs (js/area3d.js) and the 20 m seabed tiles (js/sdb.js), downloaded on first use
+          rm -rf site/area3d site/sdb site/*.part && cp -r area3d sdb site/   # the 3D area packs (js/area3d.js) and the 20 m seabed tiles (js/sdb.js), downloaded on first use
           cd site && test -s ocean.json && touch .nojekyll
           git init -q -b gh-pages && git add -A
           git -c user.name=psarema-data -c user.email=actions@users.noreply.github.com commit -q -m "ocean $(date -u '+%F %H:%M')"
@@ -63,5 +69,5 @@ jobs:
           git add -A && git -c user.name=psarema-data -c user.email=actions@users.noreply.github.com commit -q -m "forecasts to $d"
           git push -q -f "$r" HEAD:archive
       - name: did a part fail?
-        if: always() && (steps.sea.outcome == 'failure' || steps.ocean.outcome == 'failure')
-        run: echo "shared forecast ${{ steps.sea.outcome }}, ocean files ${{ steps.ocean.outcome }}"; exit 1
+        if: always() && (steps.sea.outcome == 'failure' || steps.storm.outcome == 'failure' || steps.ocean.outcome == 'failure')
+        run: echo "shared forecast ${{ steps.sea.outcome }}, thunder ${{ steps.storm.outcome }}, ocean files ${{ steps.ocean.outcome }}"; exit 1
