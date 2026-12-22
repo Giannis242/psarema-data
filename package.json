@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": { "@openmeteo/file-reader": "0.0.21" }
+}
